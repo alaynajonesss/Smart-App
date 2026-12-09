@@ -13,10 +13,10 @@
 
     <script>
         // Authorize the app to read the signed-in patient's
-        // information and health observations.
+        // medication prescriptions and referenced medication details.
         FHIR.oauth2.authorize({
             clientId: "YOUR_EXISTING_CLIENT_ID",
-            scope: "launch/patient openid fhirUser patient/Patient.read patient/Observation.read",
+            scope: "launch/patient openid fhirUser patient/MedicationRequest.read patient/Medication.read",
             redirectUri: "index.html"
         });
     </script>
