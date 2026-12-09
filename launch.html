@@ -4,21 +4,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Launch SMART on FHIR App</title>
+    <title>Launch My Medications</title>
 
     <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 </head>
+
 <body>
-    <p>Connecting to your health record...</p>
+
+    <h2>My Medications</h2>
+
+    <p id="status">Connecting to your medication records...</p>
 
     <script>
-        // Authorize the app to read the signed-in patient's
-        // medication prescriptions and referenced medication details.
-        FHIR.oauth2.authorize({
-            clientId: "YOUR_EXISTING_CLIENT_ID",
-            scope: "launch/patient openid fhirUser patient/MedicationRequest.read patient/Medication.read",
-            redirectUri: "index.html"
-        });
+        async function launchApp() {
+            try {
+                await FHIR.oauth2.authorize({
+                    clientId: "YOUR_EXISTING_CLIENT_ID",
+                    scope: "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/Medication.read",
+                    redirectUri: "index.html"
+                });
+            } catch (error) {
+                document.getElementById("status").textContent =
+                    "Launch failed: " + error.message;
+
+                document.getElementById("status").style.color = "red";
+            }
+        }
+
+        launchApp();
     </script>
+
 </body>
 </html>
