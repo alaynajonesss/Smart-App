@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Health Record</title>
+    <title>My Medications</title>
 
     <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 
@@ -170,7 +170,7 @@
 
 <header>
     <div class="header-content">
-        <h1>My Health Record</h1>
+        <h1>My Medications</h1>
         <button id="signOut" hidden>Sign out</button>
     </div>
 </header>
@@ -178,84 +178,32 @@
 <main>
 
     <p id="loading" class="message" role="status">
-        Loading your health record...
+        Loading your medications...
     </p>
 
     <p id="error" class="message error" role="alert" hidden></p>
 
     <section id="signedOut" hidden>
         <h2>Welcome</h2>
-        <p>Sign in to view your health information.</p>
+        <p>Sign in to view your medication prescriptions.</p>
 
         <a class="button" href="launch.html">Sign in</a>
         <a href="health-check.html">Health check</a>
     </section>
 
-    <section id="patientSection" hidden>
-        <h2>Patient information</h2>
-
-        <h3 id="patientName">Not recorded</h3>
-
-        <dl class="identity-grid">
-            <div>
-                <dt>Gender</dt>
-                <dd id="gender">Not recorded</dd>
-            </div>
-
-            <div>
-                <dt>Date of birth</dt>
-                <dd id="birthDate">Not recorded</dd>
-            </div>
-
-            <div>
-                <dt>Age</dt>
-                <dd id="age">Not recorded</dd>
-            </div>
-        </dl>
-    </section>
-
     <section id="resultsSection" hidden aria-busy="true">
-        <h2>Recent results</h2>
+        <h2>Medication prescriptions</h2>
 
         <p class="description">
-            Your most recent recorded health measurements.
+            Medications prescribed in your health record.
+            This list may not reflect everything you currently take.
         </p>
 
         <p id="resultsMessage" role="status">
-            Loading your recent results...
+            Loading your medications...
         </p>
 
-        <div class="result">
-            <h3>Height</h3>
-            <div>
-                <div class="result-value" id="height">Not recorded</div>
-                <div class="result-date" id="heightDate"></div>
-            </div>
-        </div>
-
-        <div class="result">
-            <h3>Blood pressure</h3>
-            <div>
-                <div class="result-value" id="bp">Not recorded</div>
-                <div class="result-date" id="bpDate"></div>
-            </div>
-        </div>
-
-        <div class="result">
-            <h3>HDL</h3>
-            <div>
-                <div class="result-value" id="hdl">Not recorded</div>
-                <div class="result-date" id="hdlDate"></div>
-            </div>
-        </div>
-
-        <div class="result">
-            <h3>LDL</h3>
-            <div>
-                <div class="result-value" id="ldl">Not recorded</div>
-                <div class="result-date" id="ldlDate"></div>
-            </div>
-        </div>
+        <div id="medications"></div>
     </section>
 
 </main>
@@ -266,375 +214,244 @@
 
 <script>
 
-    const LOINC = "http://loinc.org";
-
-    const codes = [
-        "8302-2",
-        "85354-9",
-        "8480-6",
-        "8462-4",
-        "2085-9",
-        "13457-7"
-    ];
-
-    // Updates a page element with text so patient data
-    // is displayed safely without inserting HTML.
-    function setText(id, value) {
-        document.getElementById(id).textContent = value;
-    }
-
-    // Reads the FHIR Patient.name list and combines available
-    // given and family names. The student should see the
-    // patient's name or Not recorded.
-    function formatName(patient) {
-        const names = Array.isArray(patient.name)
-            ? patient.name
-            : [];
-
-        const name = names.find(n => n.use === "official")
-            || names[0];
-
-        if (!name) return "Not recorded";
-
-        const given = Array.isArray(name.given)
-            ? name.given.join(" ")
-            : "";
-
-        return name.text
-            || [given, name.family].filter(Boolean).join(" ")
-            || "Not recorded";
-    }
-
-    // Reads a FHIR date and formats it for the patient.
-    // Partial dates remain unchanged rather than inventing details.
-    function formatDate(value) {
-        if (!value) return "";
-
-        if (/^\d{4}(-\d{2})?$/.test(value)) {
-            return value;
-        }
-
-        const date = new Date(
-            /^\d{4}-\d{2}-\d{2}$/.test(value)
-                ? value + "T00:00:00"
-                : value
-        );
-
-        if (isNaN(date.getTime())) return "";
-
-        return date.toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "short",
-            day: "numeric"
-        });
-    }
-
-    // Reads Patient.birthDate and calculates age in years.
-    // An incomplete or invalid birth date shows Not recorded.
-    function calculateAge(birthDate) {
-        if (!birthDate ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
-            return "Not recorded";
-        }
-
-        const birth = new Date(birthDate + "T00:00:00");
-        const today = new Date();
-
-        if (isNaN(birth.getTime()) || birth > today) {
-            return "Not recorded";
-        }
-
-        let age = today.getFullYear() - birth.getFullYear();
-
-        const month = today.getMonth() - birth.getMonth();
-
-        if (month < 0 ||
-            (month === 0 && today.getDate() < birth.getDate())) {
-            age--;
-        }
-
-        return age + " years";
-    }
-
-    // Reads the Patient resource's name, gender and birthDate.
-    // The student should see the authorized patient's identity.
-    function displayPatient(patient) {
-        setText("patientName", formatName(patient));
-        setText("gender", patient.gender || "Not recorded");
-
-        setText(
-            "birthDate",
-            formatDate(patient.birthDate) || "Not recorded"
-        );
-
-        setText("age", calculateAge(patient.birthDate));
-
-        document.getElementById("patientSection").hidden = false;
-    }
-
-    // Checks the FHIR code.coding list for a matching LOINC code.
-    // This identifies the requested measurement.
-    function hasCode(resource, code) {
-        return (resource?.code?.coding || []).some(
-            coding => coding.system === LOINC &&
-                      coding.code === code
-        );
-    }
-
-    // Reads effectiveDateTime or issued to determine
-    // when an observation was recorded.
-    function observationDate(observation) {
-        return observation?.effectiveDateTime
-            || observation?.issued
+    function conceptName(concept) {
+        return concept?.text
+            || concept?.coding?.find(c => c.display)?.display
+            || concept?.coding?.[0]?.code
             || "";
     }
 
-    // Finds observations with the requested LOINC code
-    // and returns the most recent matching observation.
-    function latestObservation(observations, code) {
-        return observations
-            .filter(obs => hasCode(obs, code))
-            .sort((a, b) => {
-                const dateA = Date.parse(observationDate(a));
-                const dateB = Date.parse(observationDate(b));
+    async function medicationName(client, request) {
+        const ref = request.medicationReference;
 
-                return (isNaN(dateB) ? -Infinity : dateB)
-                     > (isNaN(dateA) ? -Infinity : dateA)
-                     ? 1
-                     : (isNaN(dateB) ? -Infinity : dateB)
-                     < (isNaN(dateA) ? -Infinity : dateA)
-                     ? -1 : 0;
-            })[0];
-    }
+        const name =
+            conceptName(request.medicationCodeableConcept)
+            || ref?.display;
 
-    // Reads valueQuantity.value and valueQuantity.unit.
-    // The student should see a number and its unit together,
-    // or Not recorded when a value is unavailable.
-    function formatQuantity(quantity) {
-        if (typeof quantity?.value !== "number" ||
-            !Number.isFinite(quantity.value)) {
-            return "Not recorded";
+        if (name) return name;
+
+        if (ref?.reference?.startsWith("#")) {
+            return conceptName(
+                request.contained?.find(
+                    m => m.id === ref.reference.slice(1)
+                    && m.resourceType === "Medication"
+                )?.code
+            ) || "Medication name not recorded";
         }
 
-        return [
-            quantity.value,
-            quantity.unit || quantity.code || ""
-        ].filter(value => value !== "").join(" ");
-    }
+        if (/^Medication\/[A-Za-z0-9.-]+$/.test(ref?.reference || "")) {
+            try {
+                const medication = await client.request(ref.reference);
 
-    // Displays the latest measurement and its recorded date.
-    // This is used for height, HDL and LDL.
-    function displayResult(id, observation) {
-        setText(
-            id,
-            formatQuantity(observation?.valueQuantity)
-        );
+                return conceptName(medication.code)
+                    || "Medication name not recorded";
 
-        const date = formatDate(observationDate(observation));
-
-        setText(
-            id + "Date",
-            date ? "Recorded " + date : ""
-        );
-    }
-
-    // Reads systolic and diastolic values from a blood pressure
-    // panel's component list. If no panel exists, it reads
-    // separate systolic and diastolic observations.
-    // The student should see blood pressure as systolic/diastolic.
-    function displayBloodPressure(observations) {
-        const panel = latestObservation(observations, "85354-9");
-
-        let systolic;
-        let diastolic;
-        let dateText = "";
-
-        if (panel) {
-            const components = panel.component || [];
-
-            systolic = components.find(
-                component => hasCode(component, "8480-6")
-            )?.valueQuantity;
-
-            diastolic = components.find(
-                component => hasCode(component, "8462-4")
-            )?.valueQuantity;
-
-            const date = formatDate(observationDate(panel));
-
-            dateText = date ? "Recorded " + date : "";
-
-        } else {
-            const sys = latestObservation(observations, "8480-6");
-            const dia = latestObservation(observations, "8462-4");
-
-            systolic = sys?.valueQuantity;
-            diastolic = dia?.valueQuantity;
-
-            const sysDate = formatDate(observationDate(sys));
-            const diaDate = formatDate(observationDate(dia));
-
-            if (sysDate && sysDate === diaDate) {
-                dateText = "Recorded " + sysDate;
-            } else {
-                dateText = [
-                    sysDate ? "Systolic: " + sysDate : "",
-                    diaDate ? "Diastolic: " + diaDate : ""
-                ].filter(Boolean).join("; ");
+            } catch (error) {
+                // A missing medication name must not hide
+                // the prescription.
             }
         }
 
-        if (typeof systolic?.value !== "number" ||
-            typeof diastolic?.value !== "number") {
-
-            setText("bp", "Not recorded");
-            setText("bpDate", dateText);
-            return;
-        }
-
-        const sysUnit = systolic.unit || systolic.code || "";
-        const diaUnit = diastolic.unit || diastolic.code || "";
-
-        const value = sysUnit === diaUnit
-            ? `${systolic.value}/${diastolic.value} ${sysUnit}`.trim()
-            : `${formatQuantity(systolic)} / ${formatQuantity(diastolic)}`;
-
-        setText("bp", value);
-        setText("bpDate", dateText);
+        return "Medication name not recorded";
     }
 
-    // Requests only the specified Observation codes for
-    // the authorized patient. All result pages are retrieved.
-    // The student should see the latest available measurements.
-    async function loadObservations(client) {
+    function quantity(q) {
+        return q?.value != null
+            ? [q.value, q.unit || q.code]
+                .filter(v => v != null).join(" ")
+            : "";
+    }
+
+    function dosageText(d) {
+
+        const dose = (d.doseAndRate || [])
+            .map(r =>
+                quantity(r.doseQuantity)
+                || (r.doseRange
+                    ? [
+                        quantity(r.doseRange.low),
+                        quantity(r.doseRange.high)
+                    ].filter(Boolean).join(" to ")
+                    : "")
+            )
+            .filter(Boolean)
+            .join("; ");
+
+        const repeat = d.timing?.repeat;
+
+        const frequency =
+            repeat?.frequency
+            && repeat?.period
+            && repeat?.periodUnit
+                ? `${repeat.frequency} time(s) every ${repeat.period} ${repeat.periodUnit}`
+                : "";
+
+        return [
+            dose,
+            conceptName(d.route),
+            conceptName(d.timing?.code) || frequency,
+            d.asNeededBoolean
+                ? "As needed"
+                : conceptName(d.asNeededCodeableConcept),
+            d.text,
+            d.patientInstruction
+        ].filter(Boolean).join(" — ");
+    }
+
+    function addField(card, label, value) {
+
+        const line = document.createElement("p");
+        const title = document.createElement("strong");
+
+        title.textContent = label + ": ";
+
+        line.append(
+            title,
+            document.createTextNode(value || "Not recorded")
+        );
+
+        card.append(line);
+    }
+
+    async function loadMedications(client) {
 
         if (!client.patient.id) {
             throw new Error("No authorized patient.");
         }
 
+        // Request medication prescriptions belonging
+        // only to the authorized patient.
+
         const params = new URLSearchParams({
-            patient: client.patient.id,
-            code: codes.map(code => LOINC + "|" + code).join(",")
+            patient: client.patient.id
         });
 
-        const observations = await client.request(
-            "Observation?" + params.toString(),
+        const records = await client.request(
+            "MedicationRequest?" + params,
             {
                 flat: true,
                 pageLimit: 0
             }
         );
 
-        if (!Array.isArray(observations)) {
-            throw new Error("Unexpected observation response.");
+        if (!Array.isArray(records)) {
+            throw new Error("Unexpected response.");
         }
 
-        const matching = observations.filter(
-            obs => obs.resourceType === "Observation" &&
-                codes.some(code => hasCode(obs, code)) &&
-                obs.status !== "entered-in-error" &&
-                obs.status !== "cancelled"
+        const requests = records.filter(
+            r => r.resourceType === "MedicationRequest"
+                && r.status !== "entered-in-error"
+                && r.subject?.reference?.split("/").pop()
+                    === client.patient.id
         );
 
-        if (matching.length === 0) {
-            setText(
-                "resultsMessage",
-                "This sandbox patient has no matching observations."
+        // Display the most recent prescriptions first.
+
+        requests.sort(
+            (a, b) => (b.authoredOn || "")
+                .localeCompare(a.authoredOn || "")
+        );
+
+        const list = document.getElementById("medications");
+
+        for (const request of requests) {
+
+            const card = document.createElement("article");
+
+            card.style.cssText =
+                "border-top: 1px solid #dce2e8; padding: 16px 0; overflow-wrap: anywhere;";
+
+            const heading = document.createElement("h3");
+
+            heading.textContent =
+                await medicationName(client, request);
+
+            card.append(heading);
+
+            addField(
+                card,
+                "Dosage and instructions",
+                (request.dosageInstruction || [])
+                    .map(dosageText)
+                    .filter(Boolean)
+                    .join("; ")
             );
-            return;
+
+            addField(
+                card,
+                "Status",
+                request.status
+            );
+
+            addField(
+                card,
+                "Prescription date",
+                request.authoredOn?.split("T")[0]
+            );
+
+            list.append(card);
         }
 
-        displayResult(
-            "height",
-            latestObservation(matching, "8302-2")
-        );
-
-        displayBloodPressure(matching);
-
-        displayResult(
-            "hdl",
-            latestObservation(matching, "2085-9")
-        );
-
-        displayResult(
-            "ldl",
-            latestObservation(matching, "13457-7")
-        );
-
-        setText("resultsMessage", "");
+        document.getElementById("resultsMessage").textContent =
+            requests.length
+                ? `${requests.length} prescription(s) found.`
+                : "No medication prescriptions were found for this patient.";
     }
 
-    // Clears this app's local SMART session and returns
-    // the student to the signed-out page.
-    // This does not sign the patient out of the EHR itself.
-    function signOut(client) {
-        if (client.state?.key) {
-            sessionStorage.removeItem(client.state.key);
-        }
-
-        sessionStorage.removeItem("SMART_KEY");
-
-        window.location.replace(
-            window.location.pathname
-        );
-    }
-
-    // Uses the existing SMART on FHIR authorization flow.
-    // Reads the authorized Patient first, then Observations.
-    // If observations fail, patient identity remains visible.
     async function initializeApp() {
+
+        const loading = document.getElementById("loading");
+        const section = document.getElementById("resultsSection");
 
         let client;
 
         try {
             client = await FHIR.oauth2.ready();
 
-            document.getElementById("signOut").hidden = false;
-
-            document.getElementById("signOut").onclick =
-                () => signOut(client);
-
         } catch (error) {
-            document.getElementById("loading").hidden = true;
+
+            loading.hidden = true;
+
             document.getElementById("signedOut").hidden = false;
-            return;
-        }
-
-        try {
-            const patient = await client.patient.read();
-
-            displayPatient(patient);
-
-            document.getElementById("loading").hidden = true;
-            document.getElementById("resultsSection").hidden = false;
-
-        } catch (error) {
-            document.getElementById("loading").hidden = true;
-            document.getElementById("error").hidden = false;
-
-            setText(
-                "error",
-                "We could not load your patient information. Please try signing in again."
-            );
 
             return;
         }
 
+        const signOut = document.getElementById("signOut");
+
+        signOut.hidden = false;
+
+        signOut.onclick = () => {
+
+            if (client.state?.key) {
+                sessionStorage.removeItem(client.state.key);
+            }
+
+            sessionStorage.removeItem("SMART_KEY");
+
+            window.location.replace(window.location.pathname);
+        };
+
+        loading.hidden = true;
+        section.hidden = false;
+
         try {
-            await loadObservations(client);
+
+            await loadMedications(client);
 
         } catch (error) {
-            setText(
-                "resultsMessage",
-                "We could not load your recent results. Please try signing in again."
-            );
 
-            document.getElementById("resultsMessage")
-                .classList.add("error");
+            const message =
+                document.getElementById("resultsMessage");
+
+            message.textContent =
+                "We could not load your medication prescriptions. Please try signing in again.";
+
+            message.classList.add("error");
 
         } finally {
-            document.getElementById("resultsSection")
-                .setAttribute("aria-busy", "false");
+
+            section.setAttribute("aria-busy", "false");
         }
     }
 
