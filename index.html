@@ -2,485 +2,754 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My Medications</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
+  <title>My Active Medications</title>
 
-<style>
-* {
-    box-sizing: border-box;
-}
+  <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 
-body {
-    font: 16px/1.5 system-ui, sans-serif;
-    background: #f8fafc;
-    color: #0f172a;
-    margin: 0;
-    padding: 24px 16px;
-}
+  <style>
+    * {
+      box-sizing: border-box;
+    }
 
-main {
-    max-width: 800px;
-    margin: auto;
-}
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 24px 16px;
+    }
 
-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    border-bottom: 2px solid #e2e8f0;
-    margin-bottom: 24px;
-}
+    .container {
+      max-width: 800px;
+      margin: auto;
+    }
 
-h1 {
-    font-size: 28px;
-}
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
 
-h2 {
-    font-size: 21px;
-}
+    h1 {
+      font-size: 28px;
+      margin: 0;
+    }
 
-h3 {
-    color: #1d4ed8;
-    margin-top: 0;
-}
+    h2 {
+      font-size: 21px;
+      margin-top: 0;
+    }
 
-section, article {
-    background: white;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 20px;
-    margin-bottom: 16px;
-}
+    h3 {
+      color: #1d4ed8;
+      margin-top: 0;
+    }
 
-article p {
-    margin: 8px 0;
-    overflow-wrap: anywhere;
-}
+    .card {
+      background-color: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
 
-button, a.button {
-    background: #2563eb;
-    color: white;
-    border: 0;
-    border-radius: 6px;
-    padding: 10px 16px;
-    font: inherit;
-    text-decoration: none;
-    cursor: pointer;
-}
+    .medication {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 20px;
+      margin-top: 16px;
+      overflow-wrap: anywhere;
+    }
 
-.muted {
-    color: #475569;
-}
+    .medication p {
+      margin: 10px 0;
+    }
 
-.error {
-    color: #991b1b;
-}
+    .button {
+      display: inline-block;
+      background-color: #2563eb;
+      color: white;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 6px;
+      text-decoration: none;
+      font-size: 15px;
+      cursor: pointer;
+    }
 
-.active {
-    color: #166534;
-    background: #dcfce7;
-    border-radius: 12px;
-    padding: 3px 10px;
-    font-size: 14px;
-}
+    .button:hover {
+      background-color: #1d4ed8;
+    }
 
-[hidden] {
-    display: none !important;
-}
-</style>
+    .active-status {
+      display: inline-block;
+      background-color: #dcfce7;
+      color: #166534;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .description {
+      color: #475569;
+      line-height: 1.5;
+    }
+
+    .message {
+      background-color: #eff6ff;
+      color: #1e40af;
+      padding: 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+
+    .error {
+      background-color: #fef2f2;
+      color: #991b1b;
+      padding: 16px;
+      border-radius: 6px;
+    }
+
+    footer {
+      text-align: center;
+      color: #64748b;
+      font-size: 14px;
+      margin-top: 24px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
 </head>
 
 <body>
 
-<main>
+  <div class="container">
 
     <header>
-        <h1>My Medications</h1>
-        <button id="signout" hidden>Sign Out</button>
+      <h1>My Active Medications</h1>
+
+      <button
+        id="signout"
+        class="button"
+        hidden>
+        Sign Out
+      </button>
     </header>
 
-    <p id="loading" role="status">
-        Connecting to your health record...
-    </p>
+    <!-- Initial loading message -->
 
-    <!-- Signed-out view -->
+    <div id="loading" class="message" role="status">
+      Connecting to your health record...
+    </div>
 
-    <section id="welcome" hidden>
+    <!-- Signed-out page -->
 
-        <h2>Welcome to Patient Portal</h2>
+    <section id="welcome" class="card" hidden>
 
-        <p>
-            Sign in to view your active medication prescriptions.
-        </p>
+      <h2>Welcome to Your Patient Portal</h2>
 
-        <a class="button" href="launch.html">
-            Sign In with EHR Provider
-        </a>
+      <p>
+        Sign in to view your active medication prescriptions.
+      </p>
 
-    </section>
-
-    <!-- Active medications view -->
-
-    <section id="results" hidden>
-
-        <h2>Active Medications</h2>
-
-        <p class="muted">
-            Prescriptions marked active in your electronic
-            health record. This may not reflect every
-            medication you currently take.
-        </p>
-
-        <p id="message" role="status"></p>
-
-        <div id="list"></div>
+      <a href="launch.html" class="button">
+        Sign In with EHR Provider
+      </a>
 
     </section>
 
-</main>
+    <!-- Active medication page -->
 
-<script>
+    <section id="medication-section" class="card" hidden>
 
-const el = id => document.getElementById(id);
+      <h2>Active Medications</h2>
 
-// Read a FHIR CodeableConcept.
+      <p class="description">
+        This page displays medication prescriptions
+        currently marked as active in your electronic
+        health record.
+      </p>
 
-function concept(c) {
+      <p class="description">
+        This list may not reflect every medication
+        you currently take.
+      </p>
 
-    return c?.text
-        || c?.coding?.find(x => x.display)?.display
-        || c?.coding?.[0]?.code
-        || '';
-}
+      <div id="medication-message" role="status"></div>
 
-// Format medication dosage and units.
+      <div id="medication-list"></div>
 
-function quantity(q) {
+    </section>
 
-    return q?.value == null
-        ? ''
-        : [q.value, q.unit || q.code || '']
-            .join(' ').trim();
-}
+    <!-- Error message -->
 
-// Retrieve the medication name.
+    <div id="error-message" class="error" role="alert" hidden>
+    </div>
 
-async function name(client, m) {
+    <footer>
+      Medication information provided by your electronic
+      health record.
+    </footer>
 
-    const ref = m.medicationReference;
+  </div>
 
-    const direct =
-        concept(m.medicationCodeableConcept)
-        || ref?.display;
+  <script>
 
-    if (direct) {
-        return direct;
+    // Read a FHIR coded display name.
+
+    function getConceptName(concept) {
+
+      if (!concept) {
+        return "";
+      }
+
+      if (concept.text) {
+        return concept.text;
+      }
+
+      if (Array.isArray(concept.coding)) {
+
+        const coding = concept.coding.find(
+          item => item.display
+        );
+
+        if (coding) {
+          return coding.display;
+        }
+
+        if (concept.coding[0]) {
+          return concept.coding[0].code || "";
+        }
+      }
+
+      return "";
     }
 
-    if (ref?.reference?.startsWith('#')) {
 
-        return concept(
-            m.contained?.find(
-                r => r.resourceType === 'Medication'
-                && r.id === ref.reference.slice(1)
-            )?.code
-        ) || 'Medication name not recorded';
-    }
+    // Retrieve the medication name.
 
-    if (/^Medication\/[A-Za-z0-9.-]+$/.test(
-        ref?.reference || ''
-    )) {
+    async function getMedicationName(client, medication) {
+
+      const directName = getConceptName(
+        medication.medicationCodeableConcept
+      );
+
+      if (directName) {
+        return directName;
+      }
+
+      const reference = medication.medicationReference;
+
+      if (!reference) {
+        return "Medication name not recorded";
+      }
+
+      if (reference.display) {
+        return reference.display;
+      }
+
+      // Check for a contained Medication resource.
+
+      if (reference.reference &&
+          reference.reference.startsWith("#")) {
+
+        const contained = (medication.contained || []).find(
+          resource =>
+            resource.resourceType === "Medication" &&
+            resource.id === reference.reference.substring(1)
+        );
+
+        return getConceptName(contained?.code)
+          || "Medication name not recorded";
+      }
+
+      // Read a referenced Medication resource.
+
+      if (/^Medication\/[A-Za-z0-9.-]+$/.test(
+        reference.reference || ""
+      )) {
 
         try {
 
-            return concept(
-                (await client.request(ref.reference)).code
-            ) || 'Medication name not recorded';
+          const resource = await client.request(
+            reference.reference
+          );
 
-        } catch (e) {
+          return getConceptName(resource.code)
+            || "Medication name not recorded";
 
-            return 'Medication name unavailable';
+        } catch (error) {
+
+          return "Medication name unavailable";
         }
+      }
+
+      return "Medication name not recorded";
     }
 
-    return 'Medication name not recorded';
-}
 
-// Display medication information safely.
+    // Format a medication quantity.
 
-function field(card, label, value) {
+    function formatQuantity(quantity) {
 
-    const p = document.createElement('p');
+      if (!quantity || quantity.value == null) {
+        return "";
+      }
 
-    const b = document.createElement('strong');
-
-    b.textContent = label + ': ';
-
-    p.append(
-        b,
-        document.createTextNode(value || 'Not recorded')
-    );
-
-    card.append(p);
-}
-
-// Initialize SMART on FHIR authorization.
-
-async function run() {
-
-    let client;
-
-    try {
-
-        client = await FHIR.oauth2.ready();
-
-    } catch (e) {
-
-        el('loading').hidden = true;
-
-        el('welcome').hidden = false;
-
-        return;
+      return (
+        quantity.value + " " +
+        (quantity.unit || quantity.code || "")
+      ).trim();
     }
 
-    el('signout').hidden = false;
 
-    // Sign out of the local application session.
+    // Retrieve medication dosage.
 
-    el('signout').onclick = () => {
+    function getDosage(medication) {
 
-        if (client.state?.key) {
-            sessionStorage.removeItem(client.state.key);
-        }
+      const doses = [];
 
-        sessionStorage.removeItem('SMART_KEY');
+      const instructions = medication.dosageInstruction || [];
 
-        location.replace('index.html');
-    };
+      instructions.forEach(instruction => {
 
-    el('results').hidden = false;
+        const doseAndRate = instruction.doseAndRate || [];
 
-    el('loading').hidden = true;
+        doseAndRate.forEach(dose => {
 
-    el('message').textContent =
-        'Loading active medications...';
+          if (dose.doseQuantity) {
 
-    try {
+            doses.push(
+              formatQuantity(dose.doseQuantity)
+            );
 
-        // Identify the authorized patient.
+          } else if (dose.doseRange) {
 
-        const id = client.patient.id;
+            doses.push(
+              [
+                formatQuantity(dose.doseRange.low),
+                formatQuantity(dose.doseRange.high)
+              ].filter(Boolean).join(" to ")
+            );
 
-        if (!id) {
-            throw new Error('No authorized patient found.');
-        }
+          } else if (dose.doseCodeableConcept) {
 
-        // Request ONLY active medication prescriptions.
-
-        const params = new URLSearchParams({
-
-            patient: id,
-
-            status: 'active'
+            doses.push(
+              getConceptName(dose.doseCodeableConcept)
+            );
+          }
 
         });
 
-        const records = await client.request(
+      });
 
-            'MedicationRequest?' + params.toString(),
-
-            {
-                flat: true,
-                pageLimit: 0
-            }
-
-        );
-
-        if (!Array.isArray(records)) {
-
-            throw new Error(
-                'Unexpected medication response.'
-            );
-        }
-
-        // Double-check that each prescription is active
-        // and belongs to the signed-in patient.
-
-        const active = records.filter(m =>
-
-            m.resourceType === 'MedicationRequest'
-
-            && m.status === 'active'
-
-            && (
-                m.subject?.reference === `Patient/${id}`
-
-                || m.subject?.reference?.endsWith(
-                    `/Patient/${id}`
-                )
-            )
-
-        );
-
-        // Sort medications by prescription date.
-
-        active.sort((a, b) =>
-
-            (b.authoredOn || '').localeCompare(
-                a.authoredOn || ''
-            )
-
-        );
-
-        // Display the number of active prescriptions.
-
-        el('message').textContent = active.length
-
-            ? `${active.length} active prescription(s) found.`
-
-            : 'No active medication prescriptions were found for this patient.';
-
-        // Display each active medication.
-
-        for (const m of active) {
-
-            const card = document.createElement('article');
-
-            const h = document.createElement('h3');
-
-            h.textContent = await name(client, m);
-
-            card.append(h);
-
-            // Active status indicator.
-
-            const badge = document.createElement('span');
-
-            badge.className = 'active';
-
-            badge.textContent = 'Active';
-
-            card.append(badge);
-
-            const d = m.dosageInstruction || [];
-
-            // Display dosage.
-
-            field(
-                card,
-                'Dosage',
-
-                d.flatMap(x =>
-
-                    (x.doseAndRate || []).map(r =>
-
-                        quantity(r.doseQuantity)
-
-                        || [
-                            quantity(r.doseRange?.low),
-                            quantity(r.doseRange?.high)
-                        ].filter(Boolean).join(' to ')
-
-                        || concept(r.doseCodeableConcept)
-
-                    )
-
-                ).filter(Boolean).join('; ')
-            );
-
-            // Display frequency.
-
-            field(
-                card,
-                'Frequency',
-
-                d.map(x => {
-
-                    const r = x.timing?.repeat;
-
-                    return [
-
-                        concept(x.timing?.code)
-
-                        || (
-                            r?.frequency &&
-                            r?.period &&
-                            r?.periodUnit
-
-                            ? `${r.frequency} time(s) every ${r.period} ${r.periodUnit}`
-
-                            : ''
-                        ),
-
-                        x.asNeededBoolean
-
-                            ? 'As needed'
-
-                            : concept(
-                                x.asNeededCodeableConcept
-                            )
-
-                    ].filter(Boolean).join('; ');
-
-                }).filter(Boolean).join('; ')
-            );
-
-            // Display administration route.
-
-            field(
-                card,
-                'Route',
-
-                d.map(x => concept(x.route))
-                    .filter(Boolean)
-                    .join('; ')
-            );
-
-            // Display medication instructions.
-
-            field(
-                card,
-                'Instructions',
-
-                d.flatMap(x => [
-                    x.text,
-                    x.patientInstruction
-                ]).filter(Boolean).join('; ')
-            );
-
-            // Display prescription date.
-
-            field(
-                card,
-                'Prescription date',
-
-                m.authoredOn?.split('T')[0]
-            );
-
-            el('list').append(card);
-        }
-
-    } catch (e) {
-
-        el('message').className = 'error';
-
-        el('message').textContent =
-
-            'Unable to load active medications: '
-
-            + (e.message || 'Request failed')
-
-            + '. Please sign in again.';
+      return doses.filter(Boolean).join("; ")
+        || "Not recorded";
     }
-}
 
-run();
 
-</script>
+    // Retrieve medication frequency.
+
+    function getFrequency(medication) {
+
+      const instructions = medication.dosageInstruction || [];
+
+      const frequencies = instructions.map(instruction => {
+
+        const timing = instruction.timing;
+
+        const repeat = timing?.repeat;
+
+        let frequency = getConceptName(timing?.code);
+
+        if (!frequency &&
+            repeat?.frequency &&
+            repeat?.period &&
+            repeat?.periodUnit) {
+
+          const units = {
+            h: "hour",
+            d: "day",
+            wk: "week",
+            mo: "month",
+            min: "minute",
+            s: "second",
+            a: "year"
+          };
+
+          const unit = units[repeat.periodUnit]
+            || repeat.periodUnit;
+
+          frequency =
+            repeat.frequency + " time(s) every " +
+            repeat.period + " " + unit + "(s)";
+        }
+
+        const asNeeded = instruction.asNeededBoolean
+          ? "As needed"
+          : getConceptName(
+              instruction.asNeededCodeableConcept
+            );
+
+        return [frequency, asNeeded]
+          .filter(Boolean)
+          .join("; ");
+
+      });
+
+      return frequencies.filter(Boolean).join("; ")
+        || "Not recorded";
+    }
+
+
+    // Retrieve administration route.
+
+    function getRoute(medication) {
+
+      const instructions = medication.dosageInstruction || [];
+
+      return instructions
+        .map(instruction => getConceptName(instruction.route))
+        .filter(Boolean)
+        .join("; ") || "Not recorded";
+    }
+
+
+    // Retrieve medication instructions.
+
+    function getInstructions(medication) {
+
+      const instructions = medication.dosageInstruction || [];
+
+      const text = [];
+
+      instructions.forEach(instruction => {
+
+        if (instruction.text) {
+          text.push(instruction.text);
+        }
+
+        if (instruction.patientInstruction) {
+          text.push(instruction.patientInstruction);
+        }
+
+      });
+
+      return [...new Set(text)].join("; ")
+        || "Not recorded";
+    }
+
+
+    // Safely display medication information.
+
+    function addDetail(card, label, value) {
+
+      const paragraph = document.createElement("p");
+
+      const heading = document.createElement("strong");
+
+      heading.textContent = label + ": ";
+
+      paragraph.appendChild(heading);
+
+      paragraph.appendChild(
+        document.createTextNode(value || "Not recorded")
+      );
+
+      card.appendChild(paragraph);
+    }
+
+
+    // Retrieve ONLY active medication prescriptions.
+
+    async function fetchActiveMedications(client) {
+
+      const patientId = client.patient.id;
+
+      if (!patientId) {
+        throw new Error("No authorized patient was found.");
+      }
+
+      const query =
+        "MedicationRequest?patient=" +
+        encodeURIComponent(patientId) +
+        "&status=active";
+
+      // Request a standard FHIR Bundle.
+      // pageLimit: 0 retrieves all available pages.
+
+      const response = await client.request(query, {
+        pageLimit: 0,
+        flat: true
+      });
+
+      let resources;
+
+      // Support both flat resource arrays and FHIR Bundles.
+
+      if (Array.isArray(response)) {
+
+        resources = response;
+
+      } else if (response?.resourceType === "Bundle") {
+
+        resources = (response.entry || []).map(
+          entry => entry.resource
+        );
+
+      } else {
+
+        throw new Error(
+          "Unexpected response from the medication server."
+        );
+      }
+
+      // Verify that every medication is active
+      // and belongs to the authorized patient.
+
+      const activeMedications = resources.filter(medication => {
+
+        if (!medication) {
+          return false;
+        }
+
+        if (medication.resourceType !== "MedicationRequest") {
+          return false;
+        }
+
+        if (medication.status !== "active") {
+          return false;
+        }
+
+        const subject = medication.subject?.reference || "";
+
+        const patientReference = subject.replace(
+          /\/_history\/[^/]+$/,
+          ""
+        );
+
+        return patientReference === "Patient/" + patientId
+          || patientReference.endsWith(
+            "/Patient/" + patientId
+          );
+
+      });
+
+      return activeMedications;
+    }
+
+
+    // Display active medication prescriptions.
+
+    async function displayMedications(client, medications) {
+
+      const list = document.getElementById("medication-list");
+
+      const message = document.getElementById(
+        "medication-message"
+      );
+
+      list.replaceChildren();
+
+      if (medications.length === 0) {
+
+        message.className = "message";
+
+        message.textContent =
+          "No active medication prescriptions were found for this patient.";
+
+        return;
+      }
+
+      message.className = "message";
+
+      message.textContent =
+        medications.length + " active prescription(s) found.";
+
+      // Most recent prescriptions appear first.
+
+      medications.sort((a, b) =>
+        (b.authoredOn || "").localeCompare(a.authoredOn || "")
+      );
+
+      for (const medication of medications) {
+
+        // Final active-status check before displaying.
+
+        if (medication.status !== "active") {
+          continue;
+        }
+
+        const card = document.createElement("article");
+
+        card.className = "medication";
+
+        const name = document.createElement("h3");
+
+        name.textContent = await getMedicationName(
+          client,
+          medication
+        );
+
+        card.appendChild(name);
+
+        const status = document.createElement("span");
+
+        status.className = "active-status";
+
+        status.textContent = "Active";
+
+        card.appendChild(status);
+
+        addDetail(
+          card,
+          "Dosage",
+          getDosage(medication)
+        );
+
+        addDetail(
+          card,
+          "Frequency",
+          getFrequency(medication)
+        );
+
+        addDetail(
+          card,
+          "Route",
+          getRoute(medication)
+        );
+
+        addDetail(
+          card,
+          "Instructions",
+          getInstructions(medication)
+        );
+
+        addDetail(
+          card,
+          "Prescription Date",
+          medication.authoredOn
+            ? medication.authoredOn.split("T")[0]
+            : "Not recorded"
+        );
+
+        list.appendChild(card);
+      }
+    }
+
+
+    // Initialize the SMART on FHIR application.
+
+    async function initializeApp() {
+
+      const loading = document.getElementById("loading");
+
+      const welcome = document.getElementById("welcome");
+
+      const section = document.getElementById(
+        "medication-section"
+      );
+
+      const errorMessage = document.getElementById(
+        "error-message"
+      );
+
+      const signout = document.getElementById("signout");
+
+      let client;
+
+      if (typeof FHIR === "undefined") {
+
+        loading.hidden = true;
+
+        errorMessage.hidden = false;
+
+        errorMessage.textContent =
+          "The FHIR client library could not be loaded.";
+
+        return;
+      }
+
+      // Complete the existing authorization process.
+
+      try {
+
+        client = await FHIR.oauth2.ready();
+
+      } catch (error) {
+
+        loading.hidden = true;
+
+        welcome.hidden = false;
+
+        return;
+      }
+
+      // Show the authorized medication page.
+
+      welcome.hidden = true;
+
+      signout.hidden = false;
+
+      section.hidden = false;
+
+      loading.textContent = "Loading active medications...";
+
+      // Sign out of the local application session.
+
+      signout.addEventListener("click", function () {
+
+        if (client.state?.key) {
+          sessionStorage.removeItem(client.state.key);
+        }
+
+        sessionStorage.removeItem("SMART_KEY");
+
+        window.location.replace("index.html");
+
+      });
+
+      // Retrieve and display active medications.
+
+      try {
+
+        const medications = await fetchActiveMedications(
+          client
+        );
+
+        await displayMedications(
+          client,
+          medications
+        );
+
+      } catch (error) {
+
+        errorMessage.hidden = false;
+
+        errorMessage.textContent =
+          "Unable to retrieve active medications: " +
+          (error.message || "Medication request failed");
+
+      } finally {
+
+        loading.hidden = true;
+      }
+    }
+
+    initializeApp();
+
+  </script>
 
 </body>
 </html>
