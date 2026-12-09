@@ -12,20 +12,36 @@
 <body>
 
     <h2>My Medications</h2>
-
     <p id="status">Connecting to your medication records...</p>
 
     <script>
         async function launchApp() {
             try {
+                const params = new URLSearchParams(window.location.search);
+
+                const iss = params.get("iss");
+                const launch = params.get("launch");
+
+                if (!iss) {
+                    throw new Error(
+                        "Missing FHIR server URL. Launch this application from your SMART sandbox."
+                    );
+                }
+
                 await FHIR.oauth2.authorize({
                     clientId: "YOUR_EXISTING_CLIENT_ID",
-                    scope: "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/Medication.read",
-                    redirectUri: "index.html"
+
+                    iss: iss,
+
+                    scope: (launch ? "launch " : "") +
+                        "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/Medication.read",
+
+                    redirectUri: "https://alaynajonesss.github.io/Smart-App/index.html"
                 });
+
             } catch (error) {
                 document.getElementById("status").textContent =
-                    "Launch failed: " + error.message;
+                    "Connection failed: " + error.message;
 
                 document.getElementById("status").style.color = "red";
             }
