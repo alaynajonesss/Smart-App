@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Medications</title>
+    <title>My Health Record</title>
 
     <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 
@@ -34,6 +34,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
         h1 {
@@ -60,21 +62,50 @@
             border-radius: 10px;
         }
 
-        .medication {
-            padding: 20px 0;
-            border-top: 1px solid #dce2e8;
-            overflow-wrap: anywhere;
+        .identity-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
         }
 
-        .medication h3 {
-            color: #174b70;
+        dt {
+            font-size: 14px;
+            color: #526273;
+        }
+
+        dd {
+            margin: 4px 0 0;
+            font-weight: bold;
+        }
+
+        .result {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 0;
+            border-bottom: 1px solid #dce2e8;
+        }
+
+        .result:last-child {
+            border-bottom: none;
+        }
+
+        .result h3 {
+            margin: 0;
+            font-size: 16px;
+        }
+
+        .result-value {
             font-size: 20px;
-            margin-top: 0;
-            margin-bottom: 12px;
+            font-weight: bold;
+            text-align: right;
         }
 
-        .medication p {
-            margin: 6px 0;
+        .result-date {
+            font-size: 13px;
+            color: #526273;
+            text-align: right;
         }
 
         .description {
@@ -120,12 +151,16 @@
         }
 
         @media (max-width: 600px) {
+            .identity-grid {
+                grid-template-columns: 1fr;
+            }
+
             section {
                 padding: 18px;
             }
 
-            h1 {
-                font-size: 20px;
+            .result-value {
+                font-size: 17px;
             }
         }
     </style>
@@ -135,7 +170,7 @@
 
 <header>
     <div class="header-content">
-        <h1>My Medications</h1>
+        <h1>My Health Record</h1>
         <button id="signOut" hidden>Sign out</button>
     </div>
 </header>
@@ -143,391 +178,463 @@
 <main>
 
     <p id="loading" class="message" role="status">
-        Connecting to your health record...
+        Loading your health record...
     </p>
+
+    <p id="error" class="message error" role="alert" hidden></p>
 
     <section id="signedOut" hidden>
         <h2>Welcome</h2>
-
-        <p>Sign in to view your medication prescriptions.</p>
-
-        <p id="authError" class="error" role="alert"></p>
+        <p>Sign in to view your health information.</p>
 
         <a class="button" href="launch.html">Sign in</a>
-
         <a href="health-check.html">Health check</a>
     </section>
 
-    <section id="medicationSection" hidden aria-busy="true">
+    <section id="patientSection" hidden>
+        <h2>Patient information</h2>
 
-        <h2>Your Medications</h2>
+        <h3 id="patientName">Not recorded</h3>
+
+        <dl class="identity-grid">
+            <div>
+                <dt>Gender</dt>
+                <dd id="gender">Not recorded</dd>
+            </div>
+
+            <div>
+                <dt>Date of birth</dt>
+                <dd id="birthDate">Not recorded</dd>
+            </div>
+
+            <div>
+                <dt>Age</dt>
+                <dd id="age">Not recorded</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section id="resultsSection" hidden aria-busy="true">
+        <h2>Recent results</h2>
 
         <p class="description">
-            View medications prescribed in your electronic
-            health record, including dosage, instructions,
-            and prescription status.
+            Your most recent recorded health measurements.
         </p>
 
-        <p class="description">
-            This list may include past prescriptions and may
-            not reflect everything you currently take.
+        <p id="resultsMessage" role="status">
+            Loading your recent results...
         </p>
 
-        <p id="medicationMessage" role="status">
-            Loading your medications...
-        </p>
+        <div class="result">
+            <h3>Height</h3>
+            <div>
+                <div class="result-value" id="height">Not recorded</div>
+                <div class="result-date" id="heightDate"></div>
+            </div>
+        </div>
 
-        <div id="medicationList"></div>
+        <div class="result">
+            <h3>Blood pressure</h3>
+            <div>
+                <div class="result-value" id="bp">Not recorded</div>
+                <div class="result-date" id="bpDate"></div>
+            </div>
+        </div>
 
+        <div class="result">
+            <h3>HDL</h3>
+            <div>
+                <div class="result-value" id="hdl">Not recorded</div>
+                <div class="result-date" id="hdlDate"></div>
+            </div>
+        </div>
+
+        <div class="result">
+            <h3>LDL</h3>
+            <div>
+                <div class="result-value" id="ldl">Not recorded</div>
+                <div class="result-date" id="ldlDate"></div>
+            </div>
+        </div>
     </section>
 
 </main>
 
 <footer>
-    Medication information retrieved from your electronic health record.
+    Health information retrieved from your electronic health record.
 </footer>
 
 <script>
 
-    // Read the medication name from a FHIR CodeableConcept.
+    const LOINC = "http://loinc.org";
 
-    function conceptName(concept) {
-        return concept?.text
-            || concept?.coding?.find(c => c.display)?.display
-            || concept?.coding?.[0]?.code
+    const codes = [
+        "8302-2",
+        "85354-9",
+        "8480-6",
+        "8462-4",
+        "2085-9",
+        "13457-7"
+    ];
+
+    // Updates a page element with text so patient data
+    // is displayed safely without inserting HTML.
+    function setText(id, value) {
+        document.getElementById(id).textContent = value;
+    }
+
+    // Reads the FHIR Patient.name list and combines available
+    // given and family names. The student should see the
+    // patient's name or Not recorded.
+    function formatName(patient) {
+        const names = Array.isArray(patient.name)
+            ? patient.name
+            : [];
+
+        const name = names.find(n => n.use === "official")
+            || names[0];
+
+        if (!name) return "Not recorded";
+
+        const given = Array.isArray(name.given)
+            ? name.given.join(" ")
+            : "";
+
+        return name.text
+            || [given, name.family].filter(Boolean).join(" ")
+            || "Not recorded";
+    }
+
+    // Reads a FHIR date and formats it for the patient.
+    // Partial dates remain unchanged rather than inventing details.
+    function formatDate(value) {
+        if (!value) return "";
+
+        if (/^\d{4}(-\d{2})?$/.test(value)) {
+            return value;
+        }
+
+        const date = new Date(
+            /^\d{4}-\d{2}-\d{2}$/.test(value)
+                ? value + "T00:00:00"
+                : value
+        );
+
+        if (isNaN(date.getTime())) return "";
+
+        return date.toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "short",
+            day: "numeric"
+        });
+    }
+
+    // Reads Patient.birthDate and calculates age in years.
+    // An incomplete or invalid birth date shows Not recorded.
+    function calculateAge(birthDate) {
+        if (!birthDate ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+            return "Not recorded";
+        }
+
+        const birth = new Date(birthDate + "T00:00:00");
+        const today = new Date();
+
+        if (isNaN(birth.getTime()) || birth > today) {
+            return "Not recorded";
+        }
+
+        let age = today.getFullYear() - birth.getFullYear();
+
+        const month = today.getMonth() - birth.getMonth();
+
+        if (month < 0 ||
+            (month === 0 && today.getDate() < birth.getDate())) {
+            age--;
+        }
+
+        return age + " years";
+    }
+
+    // Reads the Patient resource's name, gender and birthDate.
+    // The student should see the authorized patient's identity.
+    function displayPatient(patient) {
+        setText("patientName", formatName(patient));
+        setText("gender", patient.gender || "Not recorded");
+
+        setText(
+            "birthDate",
+            formatDate(patient.birthDate) || "Not recorded"
+        );
+
+        setText("age", calculateAge(patient.birthDate));
+
+        document.getElementById("patientSection").hidden = false;
+    }
+
+    // Checks the FHIR code.coding list for a matching LOINC code.
+    // This identifies the requested measurement.
+    function hasCode(resource, code) {
+        return (resource?.code?.coding || []).some(
+            coding => coding.system === LOINC &&
+                      coding.code === code
+        );
+    }
+
+    // Reads effectiveDateTime or issued to determine
+    // when an observation was recorded.
+    function observationDate(observation) {
+        return observation?.effectiveDateTime
+            || observation?.issued
             || "";
     }
 
-    // Retrieve the medication name from the prescription
-    // or its referenced Medication resource.
+    // Finds observations with the requested LOINC code
+    // and returns the most recent matching observation.
+    function latestObservation(observations, code) {
+        return observations
+            .filter(obs => hasCode(obs, code))
+            .sort((a, b) => {
+                const dateA = Date.parse(observationDate(a));
+                const dateB = Date.parse(observationDate(b));
 
-    async function getMedicationName(client, request) {
-
-        const reference = request.medicationReference;
-
-        const directName =
-            conceptName(request.medicationCodeableConcept)
-            || reference?.display;
-
-        if (directName) {
-            return directName;
-        }
-
-        if (reference?.reference?.startsWith("#")) {
-
-            const contained = request.contained?.find(
-                item => item.id === reference.reference.slice(1)
-                    && item.resourceType === "Medication"
-            );
-
-            return conceptName(contained?.code)
-                || "Medication name not recorded";
-        }
-
-        if (/^Medication\/[A-Za-z0-9.-]+$/.test(
-            reference?.reference || ""
-        )) {
-
-            try {
-
-                const medication = await client.request(
-                    reference.reference
-                );
-
-                return conceptName(medication.code)
-                    || "Medication name not recorded";
-
-            } catch (error) {
-
-                return "Medication name unavailable";
-            }
-        }
-
-        return "Medication name not recorded";
+                return (isNaN(dateB) ? -Infinity : dateB)
+                     > (isNaN(dateA) ? -Infinity : dateA)
+                     ? 1
+                     : (isNaN(dateB) ? -Infinity : dateB)
+                     < (isNaN(dateA) ? -Infinity : dateA)
+                     ? -1 : 0;
+            })[0];
     }
 
-    // Format medication dosage quantities.
-
+    // Reads valueQuantity.value and valueQuantity.unit.
+    // The student should see a number and its unit together,
+    // or Not recorded when a value is unavailable.
     function formatQuantity(quantity) {
-
-        if (quantity?.value == null) {
-            return "";
+        if (typeof quantity?.value !== "number" ||
+            !Number.isFinite(quantity.value)) {
+            return "Not recorded";
         }
 
         return [
             quantity.value,
-            quantity.unit || quantity.code
-        ].filter(value => value != null).join(" ");
+            quantity.unit || quantity.code || ""
+        ].filter(value => value !== "").join(" ");
     }
 
-    // Read dosage information.
-
-    function getDosage(request) {
-
-        const instructions = request.dosageInstruction || [];
-
-        const doses = instructions.flatMap(instruction =>
-            (instruction.doseAndRate || []).map(rate => {
-
-                if (rate.doseQuantity) {
-                    return formatQuantity(rate.doseQuantity);
-                }
-
-                if (rate.doseRange) {
-                    return [
-                        formatQuantity(rate.doseRange.low),
-                        formatQuantity(rate.doseRange.high)
-                    ].filter(Boolean).join(" to ");
-                }
-
-                return "";
-            })
-        ).filter(Boolean);
-
-        return doses.join("; ") || "Not recorded";
-    }
-
-    // Read medication instructions and frequency.
-
-    function getInstructions(request) {
-
-        const instructions = request.dosageInstruction || [];
-
-        return instructions.map(instruction => {
-
-            const repeat = instruction.timing?.repeat;
-
-            const frequency =
-                repeat?.frequency &&
-                repeat?.period &&
-                repeat?.periodUnit
-                    ? `${repeat.frequency} time(s) every ${repeat.period} ${repeat.periodUnit}`
-                    : "";
-
-            return [
-                instruction.text,
-                instruction.patientInstruction,
-                conceptName(instruction.route),
-                conceptName(instruction.timing?.code) || frequency,
-                instruction.asNeededBoolean
-                    ? "As needed"
-                    : conceptName(instruction.asNeededCodeableConcept)
-            ].filter(Boolean).join(" — ");
-
-        }).filter(Boolean).join("; ") || "Not recorded";
-    }
-
-    // Format the prescription date.
-
-    function formatDate(date) {
-
-        if (!date) {
-            return "Not recorded";
-        }
-
-        return date.split("T")[0];
-    }
-
-    // Safely display information without inserting
-    // patient data directly into HTML.
-
-    function addField(container, label, value) {
-
-        const paragraph = document.createElement("p");
-
-        const heading = document.createElement("strong");
-
-        heading.textContent = label + ": ";
-
-        paragraph.append(
-            heading,
-            document.createTextNode(value || "Not recorded")
+    // Displays the latest measurement and its recorded date.
+    // This is used for height, HDL and LDL.
+    function displayResult(id, observation) {
+        setText(
+            id,
+            formatQuantity(observation?.valueQuantity)
         );
 
-        container.appendChild(paragraph);
+        const date = formatDate(observationDate(observation));
+
+        setText(
+            id + "Date",
+            date ? "Recorded " + date : ""
+        );
     }
 
-    // Retrieve medication prescriptions for the
-    // authorized patient only.
+    // Reads systolic and diastolic values from a blood pressure
+    // panel's component list. If no panel exists, it reads
+    // separate systolic and diastolic observations.
+    // The student should see blood pressure as systolic/diastolic.
+    function displayBloodPressure(observations) {
+        const panel = latestObservation(observations, "85354-9");
 
-    async function loadMedications(client) {
+        let systolic;
+        let diastolic;
+        let dateText = "";
 
-        const patientId = client.patient.id;
+        if (panel) {
+            const components = panel.component || [];
 
-        if (!patientId) {
-            throw new Error("No authorized patient was found.");
+            systolic = components.find(
+                component => hasCode(component, "8480-6")
+            )?.valueQuantity;
+
+            diastolic = components.find(
+                component => hasCode(component, "8462-4")
+            )?.valueQuantity;
+
+            const date = formatDate(observationDate(panel));
+
+            dateText = date ? "Recorded " + date : "";
+
+        } else {
+            const sys = latestObservation(observations, "8480-6");
+            const dia = latestObservation(observations, "8462-4");
+
+            systolic = sys?.valueQuantity;
+            diastolic = dia?.valueQuantity;
+
+            const sysDate = formatDate(observationDate(sys));
+            const diaDate = formatDate(observationDate(dia));
+
+            if (sysDate && sysDate === diaDate) {
+                dateText = "Recorded " + sysDate;
+            } else {
+                dateText = [
+                    sysDate ? "Systolic: " + sysDate : "",
+                    diaDate ? "Diastolic: " + diaDate : ""
+                ].filter(Boolean).join("; ");
+            }
+        }
+
+        if (typeof systolic?.value !== "number" ||
+            typeof diastolic?.value !== "number") {
+
+            setText("bp", "Not recorded");
+            setText("bpDate", dateText);
+            return;
+        }
+
+        const sysUnit = systolic.unit || systolic.code || "";
+        const diaUnit = diastolic.unit || diastolic.code || "";
+
+        const value = sysUnit === diaUnit
+            ? `${systolic.value}/${diastolic.value} ${sysUnit}`.trim()
+            : `${formatQuantity(systolic)} / ${formatQuantity(diastolic)}`;
+
+        setText("bp", value);
+        setText("bpDate", dateText);
+    }
+
+    // Requests only the specified Observation codes for
+    // the authorized patient. All result pages are retrieved.
+    // The student should see the latest available measurements.
+    async function loadObservations(client) {
+
+        if (!client.patient.id) {
+            throw new Error("No authorized patient.");
         }
 
         const params = new URLSearchParams({
-            patient: patientId
+            patient: client.patient.id,
+            code: codes.map(code => LOINC + "|" + code).join(",")
         });
 
-        const medications = await client.request(
-            "MedicationRequest?" + params.toString(),
+        const observations = await client.request(
+            "Observation?" + params.toString(),
             {
                 flat: true,
                 pageLimit: 0
             }
         );
 
-        if (!Array.isArray(medications)) {
-            throw new Error("Unexpected medication response.");
+        if (!Array.isArray(observations)) {
+            throw new Error("Unexpected observation response.");
         }
 
-        const records = medications.filter(
-            medication =>
-                medication.resourceType === "MedicationRequest"
-                && medication.status !== "entered-in-error"
-                && medication.subject?.reference?.split("/").pop()
-                    === patientId
+        const matching = observations.filter(
+            obs => obs.resourceType === "Observation" &&
+                codes.some(code => hasCode(obs, code)) &&
+                obs.status !== "entered-in-error" &&
+                obs.status !== "cancelled"
         );
 
-        // Show the most recent prescriptions first.
-
-        records.sort(
-            (a, b) => (b.authoredOn || "")
-                .localeCompare(a.authoredOn || "")
-        );
-
-        const list = document.getElementById("medicationList");
-
-        const message = document.getElementById("medicationMessage");
-
-        list.replaceChildren();
-
-        if (records.length === 0) {
-
-            message.textContent =
-                "No medication prescriptions were found for this patient.";
-
+        if (matching.length === 0) {
+            setText(
+                "resultsMessage",
+                "This sandbox patient has no matching observations."
+            );
             return;
         }
 
-        message.textContent =
-            records.length + " medication prescription(s) found.";
+        displayResult(
+            "height",
+            latestObservation(matching, "8302-2")
+        );
 
-        for (const medication of records) {
+        displayBloodPressure(matching);
 
-            const card = document.createElement("article");
+        displayResult(
+            "hdl",
+            latestObservation(matching, "2085-9")
+        );
 
-            card.className = "medication";
+        displayResult(
+            "ldl",
+            latestObservation(matching, "13457-7")
+        );
 
-            const name = document.createElement("h3");
-
-            name.textContent = await getMedicationName(
-                client,
-                medication
-            );
-
-            card.appendChild(name);
-
-            addField(
-                card,
-                "Dosage",
-                getDosage(medication)
-            );
-
-            addField(
-                card,
-                "Instructions",
-                getInstructions(medication)
-            );
-
-            addField(
-                card,
-                "Status",
-                medication.status
-            );
-
-            addField(
-                card,
-                "Prescription date",
-                formatDate(medication.authoredOn)
-            );
-
-            list.appendChild(card);
-        }
+        setText("resultsMessage", "");
     }
 
-    // Sign out of the local SMART application session.
-
+    // Clears this app's local SMART session and returns
+    // the student to the signed-out page.
+    // This does not sign the patient out of the EHR itself.
     function signOut(client) {
-
         if (client.state?.key) {
             sessionStorage.removeItem(client.state.key);
         }
 
         sessionStorage.removeItem("SMART_KEY");
 
-        window.location.replace(window.location.pathname);
+        window.location.replace(
+            window.location.pathname
+        );
     }
 
-    // Complete SMART on FHIR authorization and
-    // retrieve the patient's medication prescriptions.
-
+    // Uses the existing SMART on FHIR authorization flow.
+    // Reads the authorized Patient first, then Observations.
+    // If observations fail, patient identity remains visible.
     async function initializeApp() {
-
-        const loading = document.getElementById("loading");
-
-        const section = document.getElementById(
-            "medicationSection"
-        );
 
         let client;
 
         try {
-
-            if (typeof FHIR === "undefined") {
-                throw new Error("FHIR client library unavailable.");
-            }
-
             client = await FHIR.oauth2.ready();
 
+            document.getElementById("signOut").hidden = false;
+
+            document.getElementById("signOut").onclick =
+                () => signOut(client);
+
         } catch (error) {
-
-            loading.hidden = true;
-
+            document.getElementById("loading").hidden = true;
             document.getElementById("signedOut").hidden = false;
+            return;
+        }
 
-            document.getElementById("authError").textContent =
-                "No authorized SMART session is available. "
-                + "Please launch the app from your SMART sandbox.";
+        try {
+            const patient = await client.patient.read();
+
+            displayPatient(patient);
+
+            document.getElementById("loading").hidden = true;
+            document.getElementById("resultsSection").hidden = false;
+
+        } catch (error) {
+            document.getElementById("loading").hidden = true;
+            document.getElementById("error").hidden = false;
+
+            setText(
+                "error",
+                "We could not load your patient information. Please try signing in again."
+            );
 
             return;
         }
 
-        loading.hidden = true;
-
-        section.hidden = false;
-
-        const signOutButton = document.getElementById("signOut");
-
-        signOutButton.hidden = false;
-
-        signOutButton.onclick = () => signOut(client);
-
         try {
-
-            await loadMedications(client);
+            await loadObservations(client);
 
         } catch (error) {
-
-            const message = document.getElementById(
-                "medicationMessage"
+            setText(
+                "resultsMessage",
+                "We could not load your recent results. Please try signing in again."
             );
 
-            const status = error.status || error.response?.status;
-
-            message.textContent =
-                "Unable to retrieve medications."
-                + (status ? " Server status: " + status + "." : "")
-                + " Check medication permissions and try again.";
-
-            message.classList.add("error");
+            document.getElementById("resultsMessage")
+                .classList.add("error");
 
         } finally {
-
-            section.setAttribute("aria-busy", "false");
+            document.getElementById("resultsSection")
+                .setAttribute("aria-busy", "false");
         }
     }
 
