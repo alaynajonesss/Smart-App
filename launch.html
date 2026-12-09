@@ -7,48 +7,134 @@
     <title>Launch My Medications</title>
 
     <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            color: #243447;
+            margin: 0;
+        }
+
+        header {
+            background: #174b70;
+            color: white;
+            padding: 20px;
+        }
+
+        main {
+            max-width: 800px;
+            margin: 30px auto;
+            padding: 24px;
+            background: white;
+            border: 1px solid #dce2e8;
+            border-radius: 10px;
+        }
+
+        .error {
+            color: #8b2424;
+        }
+    </style>
 </head>
 
 <body>
 
-    <h2>My Medications</h2>
-    <p id="status">Connecting to your medication records...</p>
+<header>
+    <h1>My Medications</h1>
+</header>
 
-    <script>
-        async function launchApp() {
-            try {
-                const params = new URLSearchParams(window.location.search);
+<main>
+    <h2>Connecting to your health record</h2>
 
-                const iss = params.get("iss");
-                const launch = params.get("launch");
+    <p id="status" role="status">
+        Authorizing access to your medication records...
+    </p>
+</main>
 
-                if (!iss) {
-                    throw new Error(
-                        "Missing FHIR server URL. Launch this application from your SMART sandbox."
-                    );
-                }
+<script>
 
-                await FHIR.oauth2.authorize({
-                    clientId: "YOUR_EXISTING_CLIENT_ID",
+    // Enter the registered client ID from your original app.
 
-                    iss: iss,
+    const CLIENT_ID = "YOUR_EXISTING_CLIENT_ID";
 
-                    scope: (launch ? "launch " : "") +
-                        "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/Medication.read",
+    // Enter your SMART FHIR server URL here if you
+    // want to launch directly from GitHub Pages.
 
-                    redirectUri: "https://alaynajonesss.github.io/Smart-App/index.html"
-                });
+    const DEFAULT_FHIR_SERVER = "";
 
-            } catch (error) {
-                document.getElementById("status").textContent =
-                    "Connection failed: " + error.message;
+    async function launchApp() {
 
-                document.getElementById("status").style.color = "red";
+        const status = document.getElementById("status");
+
+        try {
+
+            if (typeof FHIR === "undefined") {
+                throw new Error(
+                    "FHIR client library could not be loaded."
+                );
             }
-        }
 
-        launchApp();
-    </script>
+            const params = new URLSearchParams(
+                window.location.search
+            );
+
+            const iss =
+                params.get("iss") || DEFAULT_FHIR_SERVER;
+
+            const launch = params.get("launch");
+
+            if (!iss) {
+                throw new Error(
+                    "Missing FHIR server URL. Launch from your SMART sandbox or configure the default FHIR server."
+                );
+            }
+
+            const medicationScopes = [
+                "openid",
+                "fhirUser",
+                "patient/Patient.read",
+                "patient/MedicationRequest.read",
+                "patient/Medication.read"
+            ];
+
+            if (launch) {
+                medicationScopes.unshift("launch");
+            } else {
+                medicationScopes.unshift("launch/patient");
+            }
+
+            status.textContent =
+                "Connecting to your medication records...";
+
+            const options = {
+                clientId: CLIENT_ID,
+
+                iss: iss,
+
+                scope: medicationScopes.join(" "),
+
+                redirectUri:
+                    "https://alaynajonesss.github.io/Smart-App/index.html"
+            };
+
+            if (launch) {
+                options.launch = launch;
+            }
+
+            await FHIR.oauth2.authorize(options);
+
+        } catch (error) {
+
+            status.textContent =
+                "Connection failed: " + error.message;
+
+            status.classList.add("error");
+        }
+    }
+
+    launchApp();
+
+</script>
 
 </body>
 </html>
