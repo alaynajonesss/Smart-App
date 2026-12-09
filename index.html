@@ -4,80 +4,536 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Launch My Medications</title>
+    <title>My Medications</title>
 
     <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            color: #243447;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        header {
+            background: #174b70;
+            color: white;
+            padding: 20px;
+        }
+
+        .header-content {
+            max-width: 800px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin: 0;
+        }
+
+        h2 {
+            font-size: 21px;
+            margin-top: 0;
+        }
+
+        main {
+            max-width: 800px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        section {
+            background: white;
+            padding: 24px;
+            margin-bottom: 20px;
+            border: 1px solid #dce2e8;
+            border-radius: 10px;
+        }
+
+        .medication {
+            padding: 20px 0;
+            border-top: 1px solid #dce2e8;
+            overflow-wrap: anywhere;
+        }
+
+        .medication h3 {
+            color: #174b70;
+            font-size: 20px;
+            margin-top: 0;
+            margin-bottom: 12px;
+        }
+
+        .medication p {
+            margin: 6px 0;
+        }
+
+        .description {
+            color: #526273;
+        }
+
+        button, .button {
+            background: #174b70;
+            color: white;
+            padding: 10px 16px;
+            border: 1px solid white;
+            border-radius: 6px;
+            font: inherit;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        button:focus-visible, a:focus-visible {
+            outline: 3px solid #d99b00;
+            outline-offset: 3px;
+        }
+
+        .message {
+            padding: 12px;
+            background: #eef3f7;
+            border-radius: 6px;
+        }
+
+        .error {
+            color: #8b2424;
+        }
+
+        footer {
+            text-align: center;
+            color: #526273;
+            font-size: 14px;
+            padding: 20px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 600px) {
+            section {
+                padding: 18px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
+        }
+    </style>
 </head>
 
 <body>
 
-    <h2>My Medications</h2>
+<header>
+    <div class="header-content">
+        <h1>My Medications</h1>
+        <button id="signOut" hidden>Sign out</button>
+    </div>
+</header>
 
-    <p id="status">
+<main>
+
+    <p id="loading" class="message" role="status">
         Connecting to your health record...
     </p>
 
-    <script>
+    <section id="signedOut" hidden>
+        <h2>Welcome</h2>
 
-        async function launchApp() {
+        <p>Sign in to view your medication prescriptions.</p>
 
-            const status = document.getElementById("status");
+        <p id="authError" class="error" role="alert"></p>
+
+        <a class="button" href="launch.html">Sign in</a>
+
+        <a href="health-check.html">Health check</a>
+    </section>
+
+    <section id="medicationSection" hidden aria-busy="true">
+
+        <h2>Your Medications</h2>
+
+        <p class="description">
+            View medications prescribed in your electronic
+            health record, including dosage, instructions,
+            and prescription status.
+        </p>
+
+        <p class="description">
+            This list may include past prescriptions and may
+            not reflect everything you currently take.
+        </p>
+
+        <p id="medicationMessage" role="status">
+            Loading your medications...
+        </p>
+
+        <div id="medicationList"></div>
+
+    </section>
+
+</main>
+
+<footer>
+    Medication information retrieved from your electronic health record.
+</footer>
+
+<script>
+
+    // Read the medication name from a FHIR CodeableConcept.
+
+    function conceptName(concept) {
+        return concept?.text
+            || concept?.coding?.find(c => c.display)?.display
+            || concept?.coding?.[0]?.code
+            || "";
+    }
+
+    // Retrieve the medication name from the prescription
+    // or its referenced Medication resource.
+
+    async function getMedicationName(client, request) {
+
+        const reference = request.medicationReference;
+
+        const directName =
+            conceptName(request.medicationCodeableConcept)
+            || reference?.display;
+
+        if (directName) {
+            return directName;
+        }
+
+        if (reference?.reference?.startsWith("#")) {
+
+            const contained = request.contained?.find(
+                item => item.id === reference.reference.slice(1)
+                    && item.resourceType === "Medication"
+            );
+
+            return conceptName(contained?.code)
+                || "Medication name not recorded";
+        }
+
+        if (/^Medication\/[A-Za-z0-9.-]+$/.test(
+            reference?.reference || ""
+        )) {
 
             try {
 
-                if (typeof FHIR === "undefined") {
-                    throw new Error("FHIR client failed to load.");
-                }
-
-                const params = new URLSearchParams(
-                    window.location.search
+                const medication = await client.request(
+                    reference.reference
                 );
 
-                const iss = params.get("iss");
-                const launch = params.get("launch");
-
-                if (!iss) {
-                    throw new Error(
-                        "Missing FHIR server URL. Please launch the app from your SMART on FHIR sandbox."
-                    );
-                }
-
-                const options = {
-                    clientId: "YOUR_EXISTING_CLIENT_ID",
-
-                    scope: "launch/patient openid fhirUser patient/Patient.read patient/MedicationRequest.read patient/Medication.read",
-
-                    redirectUri: new URL(
-                        "index.html",
-                        window.location.href
-                    ).href,
-
-                    iss: iss
-                };
-
-                if (launch) {
-                    options.launch = launch;
-                    options.scope = "launch " + options.scope;
-                }
-
-                status.textContent =
-                    "Authorizing access to your medications...";
-
-                await FHIR.oauth2.authorize(options);
+                return conceptName(medication.code)
+                    || "Medication name not recorded";
 
             } catch (error) {
 
-                status.textContent =
-                    "Unable to launch application: "
-                    + error.message;
-
-                status.style.color = "red";
+                return "Medication name unavailable";
             }
         }
 
-        launchApp();
+        return "Medication name not recorded";
+    }
 
-    </script>
+    // Format medication dosage quantities.
+
+    function formatQuantity(quantity) {
+
+        if (quantity?.value == null) {
+            return "";
+        }
+
+        return [
+            quantity.value,
+            quantity.unit || quantity.code
+        ].filter(value => value != null).join(" ");
+    }
+
+    // Read dosage information.
+
+    function getDosage(request) {
+
+        const instructions = request.dosageInstruction || [];
+
+        const doses = instructions.flatMap(instruction =>
+            (instruction.doseAndRate || []).map(rate => {
+
+                if (rate.doseQuantity) {
+                    return formatQuantity(rate.doseQuantity);
+                }
+
+                if (rate.doseRange) {
+                    return [
+                        formatQuantity(rate.doseRange.low),
+                        formatQuantity(rate.doseRange.high)
+                    ].filter(Boolean).join(" to ");
+                }
+
+                return "";
+            })
+        ).filter(Boolean);
+
+        return doses.join("; ") || "Not recorded";
+    }
+
+    // Read medication instructions and frequency.
+
+    function getInstructions(request) {
+
+        const instructions = request.dosageInstruction || [];
+
+        return instructions.map(instruction => {
+
+            const repeat = instruction.timing?.repeat;
+
+            const frequency =
+                repeat?.frequency &&
+                repeat?.period &&
+                repeat?.periodUnit
+                    ? `${repeat.frequency} time(s) every ${repeat.period} ${repeat.periodUnit}`
+                    : "";
+
+            return [
+                instruction.text,
+                instruction.patientInstruction,
+                conceptName(instruction.route),
+                conceptName(instruction.timing?.code) || frequency,
+                instruction.asNeededBoolean
+                    ? "As needed"
+                    : conceptName(instruction.asNeededCodeableConcept)
+            ].filter(Boolean).join(" — ");
+
+        }).filter(Boolean).join("; ") || "Not recorded";
+    }
+
+    // Format the prescription date.
+
+    function formatDate(date) {
+
+        if (!date) {
+            return "Not recorded";
+        }
+
+        return date.split("T")[0];
+    }
+
+    // Safely display information without inserting
+    // patient data directly into HTML.
+
+    function addField(container, label, value) {
+
+        const paragraph = document.createElement("p");
+
+        const heading = document.createElement("strong");
+
+        heading.textContent = label + ": ";
+
+        paragraph.append(
+            heading,
+            document.createTextNode(value || "Not recorded")
+        );
+
+        container.appendChild(paragraph);
+    }
+
+    // Retrieve medication prescriptions for the
+    // authorized patient only.
+
+    async function loadMedications(client) {
+
+        const patientId = client.patient.id;
+
+        if (!patientId) {
+            throw new Error("No authorized patient was found.");
+        }
+
+        const params = new URLSearchParams({
+            patient: patientId
+        });
+
+        const medications = await client.request(
+            "MedicationRequest?" + params.toString(),
+            {
+                flat: true,
+                pageLimit: 0
+            }
+        );
+
+        if (!Array.isArray(medications)) {
+            throw new Error("Unexpected medication response.");
+        }
+
+        const records = medications.filter(
+            medication =>
+                medication.resourceType === "MedicationRequest"
+                && medication.status !== "entered-in-error"
+                && medication.subject?.reference?.split("/").pop()
+                    === patientId
+        );
+
+        // Show the most recent prescriptions first.
+
+        records.sort(
+            (a, b) => (b.authoredOn || "")
+                .localeCompare(a.authoredOn || "")
+        );
+
+        const list = document.getElementById("medicationList");
+
+        const message = document.getElementById("medicationMessage");
+
+        list.replaceChildren();
+
+        if (records.length === 0) {
+
+            message.textContent =
+                "No medication prescriptions were found for this patient.";
+
+            return;
+        }
+
+        message.textContent =
+            records.length + " medication prescription(s) found.";
+
+        for (const medication of records) {
+
+            const card = document.createElement("article");
+
+            card.className = "medication";
+
+            const name = document.createElement("h3");
+
+            name.textContent = await getMedicationName(
+                client,
+                medication
+            );
+
+            card.appendChild(name);
+
+            addField(
+                card,
+                "Dosage",
+                getDosage(medication)
+            );
+
+            addField(
+                card,
+                "Instructions",
+                getInstructions(medication)
+            );
+
+            addField(
+                card,
+                "Status",
+                medication.status
+            );
+
+            addField(
+                card,
+                "Prescription date",
+                formatDate(medication.authoredOn)
+            );
+
+            list.appendChild(card);
+        }
+    }
+
+    // Sign out of the local SMART application session.
+
+    function signOut(client) {
+
+        if (client.state?.key) {
+            sessionStorage.removeItem(client.state.key);
+        }
+
+        sessionStorage.removeItem("SMART_KEY");
+
+        window.location.replace(window.location.pathname);
+    }
+
+    // Complete SMART on FHIR authorization and
+    // retrieve the patient's medication prescriptions.
+
+    async function initializeApp() {
+
+        const loading = document.getElementById("loading");
+
+        const section = document.getElementById(
+            "medicationSection"
+        );
+
+        let client;
+
+        try {
+
+            if (typeof FHIR === "undefined") {
+                throw new Error("FHIR client library unavailable.");
+            }
+
+            client = await FHIR.oauth2.ready();
+
+        } catch (error) {
+
+            loading.hidden = true;
+
+            document.getElementById("signedOut").hidden = false;
+
+            document.getElementById("authError").textContent =
+                "No authorized SMART session is available. "
+                + "Please launch the app from your SMART sandbox.";
+
+            return;
+        }
+
+        loading.hidden = true;
+
+        section.hidden = false;
+
+        const signOutButton = document.getElementById("signOut");
+
+        signOutButton.hidden = false;
+
+        signOutButton.onclick = () => signOut(client);
+
+        try {
+
+            await loadMedications(client);
+
+        } catch (error) {
+
+            const message = document.getElementById(
+                "medicationMessage"
+            );
+
+            const status = error.status || error.response?.status;
+
+            message.textContent =
+                "Unable to retrieve medications."
+                + (status ? " Server status: " + status + "." : "")
+                + " Check medication permissions and try again.";
+
+            message.classList.add("error");
+
+        } finally {
+
+            section.setAttribute("aria-busy", "false");
+        }
+    }
+
+    initializeApp();
+
+</script>
 
 </body>
 </html>
